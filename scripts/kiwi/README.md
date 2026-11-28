@@ -12,6 +12,40 @@
 
 ## 2. 脚本与用法
 
+### 2.0 单文件一条用例：`kiwi.py`（B2 起的标准入口） <a id="one-file"></a>
+
+测试体系重建（B2）按「一个测试文件一条用例」登记，用这个专用 CLI——它把「拼 ssh → 灌 Django
+shell → 回读实际编号 → 核对测试文件里的 `pytestmark`」固化成一条命令：
+
+```bash
+cd test
+
+# 登记前先瞄一眼平台最大编号（判断是否有人在并发登记）
+python scripts/kiwi/kiwi.py max
+
+# 登记一条：summary 自动拼成「文件相对路径：模块说明」，路径基准是 bms/backend
+python scripts/kiwi/kiwi.py register \
+    --path libs/bms_core/tests/services/test_service_registry.py \
+    --title "服务注册表与模块清单" \
+    --text-file ../tmp/b2_38_registry.txt
+
+# 不落平台，只看摘要与将执行的容器内代码
+python scripts/kiwi/kiwi.py register --path ... --title ... --text "..." --dry-run
+
+# 事后回读
+python scripts/kiwi/kiwi.py show --id 2648
+```
+
+行为要点：
+
+- **编号只认回读**：登记后脚本直接输出 `pytestmark = pytest.mark.kiwi_id(N)`，不做「上一号 +1」推算；
+- **幂等**：同 `summary` 重复登记按「跳过」处理并回读既有编号，可安全重跑；
+- **代码标记核对**：测试文件里已有 `kiwi_id` 且与回读编号不一致时，脚本以退出码 1 报错（防撞号）；
+- **路径基准统一为 `bms/backend`**，与 2562~2647 的历史 summary 口径一致；
+- 连接信息取 `--host/--user` → 环境变量 `MJBK_IP` / `MJBK_SSH_USER` → `bms/deploy/.env`（不入库）。
+
+### 2.1 批量脚本
+
 三个脚本都经 SSH 走容器 Django shell（代码 stdin 传入，不落盘进容器），
 主机与用户默认读环境变量 `MJBK_IP` / `MJBK_SSH_USER`，也可用 `--host` / `--user` 覆盖：
 
@@ -33,13 +67,14 @@ python3 scripts/kiwi/export_cases.py --reconcile --code-root ../bms/backend
 
 | 脚本 | 说明 | 幂等性 |
 | --- | --- | --- |
-| `register_cases.py` | 按 JSON 登记，同名用例跳过并回读编号 | ✅ 按 `summary` 去重 |
+| `kiwi.py` | 单文件一条用例：登记 + 回读编号 + 核对文件内 `pytestmark` | ✅ 按 `summary` 去重 |
+| `register_cases.py` | 按 JSON 批量登记，同名用例跳过并回读编号 | ✅ 按 `summary` 去重 |
 | `update_status.py` | 状态 / 优先级 / 标签批量维护；不给修改项则只查询 | ✅ 重复执行结果一致 |
 | `export_cases.py` | 导出 JSON / CSV，并输出「平台 vs 代码 kiwi_id」三类差异 | ✅ 只读 |
 
 输入模板见 `examples/cases.example.json`。
 
-### 2.1 目录约定 <a id="layout"></a>
+### 2.2 目录约定 <a id="layout"></a>
 
 | 目录 | 内容 | 说明 |
 | --- | --- | --- |
@@ -49,7 +84,7 @@ python3 scripts/kiwi/export_cases.py --reconcile --code-root ../bms/backend
 
 临时转储写 `test/temp/`（已 gitignore）；入库的只有 `cases/` 与 `exports/`。批次与对账结论以平台为准（用例编号只存平台，本仓不再维护台账），此处不复述。
 
-### 2.2 已知口径缺口（待排期） <a id="gaps"></a>
+### 2.3 已知口径缺口（待排期） <a id="gaps"></a>
 
 | # | 缺口 | 现象 |
 | --- | --- | --- |
