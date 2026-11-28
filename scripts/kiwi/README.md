@@ -32,16 +32,32 @@ python scripts/kiwi/kiwi.py register \
 # 不落平台，只看摘要与将执行的容器内代码
 python scripts/kiwi/kiwi.py register --path ... --title ... --text "..." --dry-run
 
+# 全平台查重（同名多条 / 单文件多条），有重复时退出码 1
+python scripts/kiwi/kiwi.py duplicates
+python scripts/kiwi/kiwi.py duplicates --path libs/bms_core/tests/services/test_x.py
+
+# 清理重复：先预览（不加 --yes），确认后再删；编号仍被代码引用会被拒绝
+python scripts/kiwi/kiwi.py remove --id 2701
+python scripts/kiwi/kiwi.py remove --id 2701 --yes
+
 # 事后回读
 python scripts/kiwi/kiwi.py show --id 2648
 ```
 
 行为要点：
 
+- **查重是硬前置（2026-11-28 加严）**：同名（summary 完全相同）只允许一条。登记前先查，出现下列任一情况
+  **立即拒绝写入并以退出码 1 报错**，必须先清理再继续：
+  - 同名多条（历史重复登记）→ `duplicate_exact`；
+  - 同一测试文件已登记多条 → `duplicate_file`；
+  - 同一测试文件已用**另一个标题**登记过 → `conflict_title`（等价于重复登记，会让一个文件跑两遍）。
+
+  同名一条属正常幂等场景，按「跳过」处理并回读既有编号。
 - **编号只认回读**：登记后脚本直接输出 `pytestmark = pytest.mark.kiwi_id(N)`，不做「上一号 +1」推算；
-- **幂等**：同 `summary` 重复登记按「跳过」处理并回读既有编号，可安全重跑；
 - **代码标记核对**：测试文件里已有 `kiwi_id` 且与回读编号不一致时，脚本以退出码 1 报错（防撞号）；
-- **路径基准统一为 `bms/backend`**，与 2562~2647 的历史 summary 口径一致；
+- **删除保护**：`remove` 不加 `--yes` 只预览；编号仍出现在对应测试文件的 `pytestmark` 时拒绝删除
+  （确需强删加 `--force`），避免删掉代码正在引用的条目；
+- **路径基准统一为 `bms/backend`**，与 2562~2653 的历史 summary 口径一致；
 - 连接信息取 `--host/--user` → 环境变量 `MJBK_IP` / `MJBK_SSH_USER` → `bms/deploy/.env`（不入库）。
 
 ### 2.1 批量脚本
@@ -67,7 +83,7 @@ python3 scripts/kiwi/export_cases.py --reconcile --code-root ../bms/backend
 
 | 脚本 | 说明 | 幂等性 |
 | --- | --- | --- |
-| `kiwi.py` | 单文件一条用例：登记 + 回读编号 + 核对文件内 `pytestmark` | ✅ 按 `summary` 去重 |
+| `kiwi.py` | 单文件一条用例：登记 + 回读编号 + 核对文件内 `pytestmark`；查重（同名 / 同文件多条即拒）与重复清理 | ✅ 按 `summary` 去重，重复即报错 |
 | `register_cases.py` | 按 JSON 批量登记，同名用例跳过并回读编号 | ✅ 按 `summary` 去重 |
 | `update_status.py` | 状态 / 优先级 / 标签批量维护；不给修改项则只查询 | ✅ 重复执行结果一致 |
 | `export_cases.py` | 导出 JSON / CSV，并输出「平台 vs 代码 kiwi_id」三类差异 | ✅ 只读 |
